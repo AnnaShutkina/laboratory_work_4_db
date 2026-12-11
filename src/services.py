@@ -10,7 +10,7 @@ class InsufficientFundsError(Exception): pass
 
 def create_order(session, user_id, product_id):
     with session.begin():
-        user = session.get(User, user_id)
+        user = session.get(User, user_id, with_for_update = True)
         if user is None:
             raise LookupError("Пользователь не найден")
         product = session.get(Product, product_id)
@@ -19,13 +19,8 @@ def create_order(session, user_id, product_id):
         price = product.price
         if product.stock <= 0:
             raise OutOfStockError("Товара нет в наличии")
-        stmt = (
-            update(User)
-            .where(User.id == user_id, User.balance >= price)
-            .values(balance = User.balance - price)
-        )
-        result = session.execute(stmt)
-        if result.rowcount == 0:
-            raise InsufficientFundsError("Недостаточно средств")
+        if user.balance < price:
+            raise InsufficientFundsError('Недостаточно средств')
+        user.balance -= price
         product.stock -= 1
         session.add(Order(user_id=user_id, product_id=product_id, amount=price))
